@@ -40,7 +40,10 @@ define('ADMIN_PASSWORD', getenv('BANK_ADMIN_PASS') ?: 'admin123');
 define('OTP_EXPIRY_MINUTES', 10);
 define('OTP_MAX_ATTEMPTS', 5);
 
-// Resend email configuration.
-define('RESEND_API_KEY', getenv('RESEND_API_KEY') ?: '');
-define('RESEND_FROM_EMAIL', getenv('RESEND_FROM_EMAIL') ?: 'onboarding@resend.dev');
-define('RESEND_FROM_NAME', getenv('RESEND_FROM_NAME') ?: 'Mariamman Indian Bank');
+// SMTP configuration for PHPMailer (Brevo SMTP relay).
+define('SMTP_HOST', getenv('BANK_SMTP_HOST') ?: 'smtp-relay.brevo.com');
+define('SMTP_PORT', (int) (getenv('BANK_SMTP_PORT') ?: 587));
+define('SMTP_USERNAME', getenv('BANK_SMTP_USER') ?: '');
+define('SMTP_PASSWORD', getenv('BANK_SMTP_PASS') ?: '');
+define('SMTP_FROM_EMAIL', getenv('BANK_SMTP_FROM_EMAIL') ?: '');
+define('SMTP_FROM_NAME', getenv('BANK_SMTP_FROM_NAME') ?: 'Mariamman Indian Bank');

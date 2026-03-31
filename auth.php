@@ -196,9 +196,8 @@ function send_login_otp(int $userId, string $email): array
     $subject = 'Mariamman Indian Bank Login OTP';
     $bodyHtml = otp_verification_email_html($otp, OTP_EXPIRY_MINUTES);
 
-    $mailSend = sendEmail($email, $subject, $bodyHtml);
-    if (!($mailSend['ok'] ?? false)) {
-        return $mailSend;
+    if (!sendEmail($email, $subject, $bodyHtml)) {
+        return ['ok' => false, 'message' => get_email_last_error()];
     }
 
     $cleanup = $conn->prepare('DELETE FROM login_otps WHERE user_id = ?');
@@ -221,13 +220,23 @@ function send_account_username_email(string $email, string $fullName, string $us
     $subject = 'Mariamman Indian Bank Account Username';
     $bodyHtml = registration_username_email_html($fullName, $username);
 
-    return sendEmail($email, $subject, $bodyHtml);
+    if (!sendEmail($email, $subject, $bodyHtml)) {
+        return ['ok' => false, 'message' => get_email_last_error()];
+    }
+
+    return ['ok' => true, 'message' => 'Email sent successfully.'];
 }
 
 function send_app_mail(string $to, string $subject, string $body, string $fromEmail = ''): array
 {
     $bodyHtml = nl2br(htmlspecialchars($body, ENT_QUOTES, 'UTF-8'));
-    return sendEmail($to, $subject, email_template_layout($subject, 'Mariamman Indian Bank notification', '<p style="font-size:14px;line-height:1.6;margin:0;">' . $bodyHtml . '</p>'));
+    $html = email_template_layout($subject, 'Mariamman Indian Bank notification', '<p style="font-size:14px;line-height:1.6;margin:0;">' . $bodyHtml . '</p>');
+
+    if (!sendEmail($to, $subject, $html)) {
+        return ['ok' => false, 'message' => get_email_last_error()];
+    }
+
+    return ['ok' => true, 'message' => 'Email sent successfully.'];
 }
 
 function notify_user(int $userId, string $type, string $title, string $message): void

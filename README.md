@@ -16,7 +16,7 @@ This website provides an end-to-end digital banking flow:
 ## Core Features
 
 - User registration and authentication.
-- OTP-based login verification using Resend API.
+- OTP-based login verification using PHPMailer with Brevo SMTP.
 - Auto-generated account number format: NB + 8 random digits.
 - Account number masking on dashboard for privacy.
 - Transaction processing with balance checks and database transactions.
@@ -34,7 +34,7 @@ This website provides an end-to-end digital banking flow:
 
 - Backend: PHP 8+
 - Database: MySQL 8+
-- Mail: Resend API (HTTP via cURL)
+- Mail: PHPMailer via Brevo SMTP
 - Frontend: HTML5, CSS3, Vanilla JavaScript
 
 ## Project Structure
@@ -111,7 +111,7 @@ Run dynamic migrations (safe to run multiple times):
 php migrate.php
 ```
 
-### 4. Configure Resend for Transactional Emails
+### 4. Configure Brevo SMTP for Transactional Emails
 
 Create a local env file:
 
@@ -119,18 +119,24 @@ Create a local env file:
 cp .env.example .env
 ```
 
-Update `.env` with Resend values:
+Update `.env` with SMTP values:
 
-- `RESEND_API_KEY`
-- `RESEND_FROM_EMAIL`
-- `RESEND_FROM_NAME`
+- `BANK_SMTP_HOST`
+- `BANK_SMTP_PORT`
+- `BANK_SMTP_USER`
+- `BANK_SMTP_PASS`
+- `BANK_SMTP_FROM_EMAIL`
+- `BANK_SMTP_FROM_NAME`
 
 Example:
 
 ```env
-RESEND_API_KEY=re_your_api_key
-RESEND_FROM_EMAIL=onboarding@resend.dev
-RESEND_FROM_NAME=Mariamman Indian Bank
+BANK_SMTP_HOST=smtp-relay.brevo.com
+BANK_SMTP_PORT=587
+BANK_SMTP_USER=your_brevo_smtp_login
+BANK_SMTP_PASS=your_brevo_smtp_key
+BANK_SMTP_FROM_EMAIL=no-reply@yourdomain.com
+BANK_SMTP_FROM_NAME=Mariamman Indian Bank
 ```
 
 Use a verified sender domain/address in production.
@@ -229,16 +235,19 @@ The migration runner checks columns with `SHOW COLUMNS` and adds only missing co
 Check:
 
 - Composer dependencies installed
-- `RESEND_API_KEY` is set in `.env`
-- Sender domain/email is verified in Resend
-- cURL extension is enabled in PHP
+- SMTP values are set in `.env`
+- Sender domain/email is verified in Brevo
+- `openssl` extension is enabled in PHP for TLS
 
-### Resend not configured message
+### SMTP not configured message
 
 Ensure these keys are set in `.env`:
 
-- `RESEND_API_KEY`
-- `RESEND_FROM_EMAIL`
+- `BANK_SMTP_HOST`
+- `BANK_SMTP_PORT`
+- `BANK_SMTP_USER`
+- `BANK_SMTP_PASS`
+- `BANK_SMTP_FROM_EMAIL`
 
 ## Future Improvements
 
@@ -262,9 +271,12 @@ Ensure these keys are set in `.env`:
 	- `BANK_DB_PASS`
 	- `BANK_ADMIN_USER`
 	- `BANK_ADMIN_PASS`
-	- `RESEND_API_KEY`
-	- `RESEND_FROM_EMAIL`
-	- `RESEND_FROM_NAME`
+	- `BANK_SMTP_HOST`
+	- `BANK_SMTP_PORT`
+	- `BANK_SMTP_USER`
+	- `BANK_SMTP_PASS`
+	- `BANK_SMTP_FROM_EMAIL`
+	- `BANK_SMTP_FROM_NAME`
 5. Create a MySQL database service (Render/MySQL provider like Aiven/Railway/PlanetScale).
 6. Run schema import once using your DB client:
 	- `sql/schema.sql`
@@ -276,7 +288,7 @@ Ensure these keys are set in `.env`:
 2. Create MySQL DB + user in cPanel.
 3. Import `sql/schema.sql` from phpMyAdmin.
 4. Create `.env` in project root using `.env.example` values.
-5. Set DB + Resend values correctly.
+5. Set DB + SMTP values correctly.
 6. Open your domain.
 
 ### Required Env Variables
@@ -290,8 +302,8 @@ Minimum for app startup:
 - `BANK_DB_PASS`
 
 Minimum for OTP email:
-- `RESEND_API_KEY`
-- `RESEND_FROM_EMAIL`
+- `BANK_SMTP_USER`
+- `BANK_SMTP_PASS`
 
 ### Post-Deploy Checklist
 

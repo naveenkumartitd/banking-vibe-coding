@@ -1,82 +1,88 @@
 <?php
 declare(strict_types=1);
 
-function sendEmail(string $to, string $subject, string $html): array
+function set_email_last_error(string $message): void
 {
+    $GLOBALS['EMAIL_LAST_ERROR'] = $message;
+}
+
+function get_email_last_error(): string
+{
+    return (string) ($GLOBALS['EMAIL_LAST_ERROR'] ?? 'Email delivery failed.');
+}
+
+function sendEmail(string $to, string $subject, string $html): bool
+{
+    $autoloadPath = __DIR__ . '/vendor/autoload.php';
+    if (!is_file($autoloadPath)) {
+        set_email_last_error('Mailer dependency missing. Run composer install.');
+        error_log('Mail send failed: vendor/autoload.php not found.');
+        return false;
+    }
+
+    require_once $autoloadPath;
+
     $to = trim($to);
     $subject = trim($subject);
+    $html = trim($html);
+
+    $host = getenv('BANK_SMTP_HOST') ?: (defined('SMTP_HOST') ? SMTP_HOST : 'smtp-relay.brevo.com');
+    $port = (int) (getenv('BANK_SMTP_PORT') ?: (defined('SMTP_PORT') ? SMTP_PORT : 587));
+    $user = getenv('BANK_SMTP_USER') ?: (defined('SMTP_USERNAME') ? SMTP_USERNAME : '');
+    $pass = getenv('BANK_SMTP_PASS') ?: (defined('SMTP_PASSWORD') ? SMTP_PASSWORD : '');
+    $fromEmail = getenv('BANK_SMTP_FROM_EMAIL') ?: (defined('SMTP_FROM_EMAIL') ? SMTP_FROM_EMAIL : '');
+    $fromName = getenv('BANK_SMTP_FROM_NAME') ?: (defined('SMTP_FROM_NAME') ? SMTP_FROM_NAME : 'Mariamman Indian Bank');
 
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-        return ['ok' => false, 'message' => 'Invalid recipient email address.'];
+        set_email_last_error('Invalid recipient email address.');
+        return false;
     }
 
     if ($subject === '') {
-        return ['ok' => false, 'message' => 'Email subject is required.'];
+        set_email_last_error('Email subject is required.');
+        return false;
     }
 
-    if (trim($html) === '') {
-        return ['ok' => false, 'message' => 'Email body is required.'];
+    if ($html === '') {
+        set_email_last_error('Email body is required.');
+        return false;
     }
 
-    if (RESEND_API_KEY === '') {
-        return ['ok' => false, 'message' => 'Resend API key is missing. Set RESEND_API_KEY in environment.'];
+    if ($host === '' || $port <= 0 || $user === '' || $pass === '' || $fromEmail === '') {
+        set_email_last_error('SMTP is not configured. Set BANK_SMTP_HOST, BANK_SMTP_PORT, BANK_SMTP_USER, BANK_SMTP_PASS, BANK_SMTP_FROM_EMAIL.');
+        return false;
     }
 
-    if (!filter_var(RESEND_FROM_EMAIL, FILTER_VALIDATE_EMAIL)) {
-        return ['ok' => false, 'message' => 'Resend sender email is invalid. Set RESEND_FROM_EMAIL.'];
+    if (!filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
+        set_email_last_error('Sender email is invalid. Check BANK_SMTP_FROM_EMAIL.');
+        return false;
     }
 
-    $payload = [
-        'from' => RESEND_FROM_NAME . ' <' . RESEND_FROM_EMAIL . '>',
-        'to' => [$to],
-        'subject' => $subject,
-        'html' => $html,
-    ];
+    try {
+        $mailer = new PHPMailer\PHPMailer\PHPMailer(true);
+        $mailer->isSMTP();
+        $mailer->Host = $host;
+        $mailer->Port = $port;
+        $mailer->SMTPAuth = true;
+        $mailer->Username = $user;
+        $mailer->Password = $pass;
+        $mailer->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+        $mailer->CharSet = 'UTF-8';
+        $mailer->setFrom($fromEmail, $fromName);
+        $mailer->addAddress($to);
+        $mailer->Subject = $subject;
+        $mailer->isHTML(true);
+        $mailer->Body = $html;
+        $mailer->AltBody = trim(strip_tags(str_replace(['<br>', '<br/>', '<br />'], "\n", $html)));
 
-    if (!function_exists('curl_init')) {
-        return ['ok' => false, 'message' => 'cURL extension is required for Resend API calls.'];
+        $mailer->send();
+        set_email_last_error('');
+        return true;
+    } catch (Throwable $e) {
+        error_log('SMTP send failed: ' . $e->getMessage());
+        set_email_last_error('Unable to deliver email at the moment.');
+        return false;
     }
-
-    $ch = curl_init('https://api.resend.com/emails');
-    if ($ch === false) {
-        return ['ok' => false, 'message' => 'Could not initialize HTTP client for email delivery.'];
-    }
-
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 20,
-        CURLOPT_HTTPHEADER => [
-            'Authorization: Bearer ' . RESEND_API_KEY,
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_SLASHES),
-    ]);
-
-    $response = curl_exec($ch);
-    $curlError = curl_error($ch);
-    $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($response === false) {
-        error_log('Resend request failed: ' . $curlError);
-        return ['ok' => false, 'message' => 'Email provider request failed. Please try again later.'];
-    }
-
-    $data = json_decode((string) $response, true);
-
-    if ($statusCode >= 200 && $statusCode < 300 && is_array($data) && isset($data['id'])) {
-        return ['ok' => true, 'message' => 'Email sent successfully.', 'id' => (string) $data['id']];
-    }
-
-    $errorMessage = 'Email delivery failed.';
-    if (is_array($data) && isset($data['message']) && is_string($data['message'])) {
-        $errorMessage = $data['message'];
-    }
-
-    error_log('Resend API error (' . $statusCode . '): ' . $errorMessage);
-
-    return ['ok' => false, 'message' => $errorMessage];
 }
 
 function email_template_layout(string $title, string $intro, string $contentHtml): string
@@ -97,7 +103,7 @@ function email_template_layout(string $title, string $intro, string $contentHtml
         . $contentHtml
         . '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">'
         . '<p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">'
-        . 'Security notice: If you did not request this action, please ignore this message and contact Mariamman Indian Bank support immediately.'
+        . 'Security notice: If you didn\'t request this, ignore this email.'
         . '</p>'
         . '</div>'
         . '</div>'
@@ -125,7 +131,7 @@ function otp_verification_email_html(string $otp, int $expiryMinutes): string
 
     $content = '<p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;">Use the OTP below to verify your login:</p>'
         . '<div style="margin:14px 0;padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;text-align:center;">'
-        . '<span style="font-size:28px;letter-spacing:6px;font-weight:700;color:#0b3a6e;">' . $otpEsc . '</span>'
+        . '<span style="font-size:28px;letter-spacing:6px;font-weight:700;color:#0b3a6e;"><strong>' . $otpEsc . '</strong></span>'
         . '</div>'
         . '<p style="margin:0;font-size:14px;line-height:1.6;">This OTP expires in <strong>' . $expiryMinutes . ' minutes</strong>.</p>';
 
