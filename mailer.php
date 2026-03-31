@@ -61,12 +61,13 @@ function sendEmail(string $to, string $subject, string $html): bool
     try {
         $mailer = new PHPMailer\PHPMailer\PHPMailer(true);
         $mailer->isSMTP();
-        $mailer->Host = $host;
-        $mailer->Port = $port;
+        $mailer->Host = getenv('BANK_SMTP_HOST') ?: $host;
         $mailer->SMTPAuth = true;
-        $mailer->Username = $user;
-        $mailer->Password = $pass;
-        $mailer->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+        $mailer->Username = getenv('BANK_SMTP_USER') ?: $user;
+        $mailer->Password = getenv('BANK_SMTP_PASS') ?: $pass;
+        $mailer->SMTPDebug = 2;
+        $mailer->SMTPSecure = 'tls';
+        $mailer->Port = (int) (getenv('BANK_SMTP_PORT') ?: 587);
         $mailer->CharSet = 'UTF-8';
         $mailer->setFrom($fromEmail, $fromName);
         $mailer->addAddress($to);
