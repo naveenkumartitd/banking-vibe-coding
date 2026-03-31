@@ -1,4 +1,4 @@
-# Nova Bank Web Application
+# Mariamman Indian Bank Web Application
 
 A modern banking web application built with PHP, MySQL, HTML, CSS, and JavaScript.
 
@@ -16,7 +16,7 @@ This website provides an end-to-end digital banking flow:
 ## Core Features
 
 - User registration and authentication.
-- OTP-based login verification using PHPMailer (SMTP).
+- OTP-based login verification using Resend API.
 - Auto-generated account number format: NB + 8 random digits.
 - Account number masking on dashboard for privacy.
 - Transaction processing with balance checks and database transactions.
@@ -34,7 +34,7 @@ This website provides an end-to-end digital banking flow:
 
 - Backend: PHP 8+
 - Database: MySQL 8+
-- Mail: PHPMailer via SMTP
+- Mail: Resend API (HTTP via cURL)
 - Frontend: HTML5, CSS3, Vanilla JavaScript
 
 ## Project Structure
@@ -105,7 +105,13 @@ Import schema:
 mysql -u root -p < sql/schema.sql
 ```
 
-### 4. Configure SMTP for OTP
+Run dynamic migrations (safe to run multiple times):
+
+```bash
+php migrate.php
+```
+
+### 4. Configure Resend for Transactional Emails
 
 Create a local env file:
 
@@ -113,29 +119,21 @@ Create a local env file:
 cp .env.example .env
 ```
 
-Update `.env` with real SMTP values:
+Update `.env` with Resend values:
 
-- `BANK_SMTP_HOST`
-- `BANK_SMTP_PORT`
-- `BANK_SMTP_SECURE` (tls or ssl)
-- `BANK_SMTP_USER`
-- `BANK_SMTP_PASS`
-- `BANK_SMTP_FROM_EMAIL`
-- `BANK_SMTP_FROM_NAME`
+- `RESEND_API_KEY`
+- `RESEND_FROM_EMAIL`
+- `RESEND_FROM_NAME`
 
 Example:
 
 ```env
-BANK_SMTP_HOST=smtp.gmail.com
-BANK_SMTP_PORT=587
-BANK_SMTP_SECURE=tls
-BANK_SMTP_USER=your_email@gmail.com
-BANK_SMTP_PASS=your_google_app_password
-BANK_SMTP_FROM_EMAIL=your_email@gmail.com
-BANK_SMTP_FROM_NAME=Nova Bank
+RESEND_API_KEY=re_your_api_key
+RESEND_FROM_EMAIL=onboarding@resend.dev
+RESEND_FROM_NAME=Mariamman Indian Bank
 ```
 
-For Gmail, use an App Password (not your regular account password).
+Use a verified sender domain/address in production.
 
 ### 5. Run Application
 
@@ -221,26 +219,26 @@ mysql -u root -p < sql/schema.sql
 Run:
 
 ```bash
-mysql -u root -p < sql/schema.sql
+php migrate.php
 ```
 
-The schema file includes migration-safe ALTER statements for `username` and `dob`.
+The migration runner checks columns with `SHOW COLUMNS` and adds only missing columns with `ALTER TABLE`.
 
 ### OTP email not sending
 
 Check:
 
 - Composer dependencies installed
-- SMTP values present in `.env`
-- SMTP username/password are correct
-- Gmail App Password used (if Gmail SMTP)
+- `RESEND_API_KEY` is set in `.env`
+- Sender domain/email is verified in Resend
+- cURL extension is enabled in PHP
 
-### SMTP not configured message
+### Resend not configured message
 
 Ensure these keys are set in `.env`:
 
-- `BANK_SMTP_USER`
-- `BANK_SMTP_PASS`
+- `RESEND_API_KEY`
+- `RESEND_FROM_EMAIL`
 
 ## Future Improvements
 
@@ -264,13 +262,9 @@ Ensure these keys are set in `.env`:
 	- `BANK_DB_PASS`
 	- `BANK_ADMIN_USER`
 	- `BANK_ADMIN_PASS`
-	- `BANK_SMTP_HOST`
-	- `BANK_SMTP_PORT`
-	- `BANK_SMTP_SECURE`
-	- `BANK_SMTP_USER`
-	- `BANK_SMTP_PASS`
-	- `BANK_SMTP_FROM_EMAIL`
-	- `BANK_SMTP_FROM_NAME`
+	- `RESEND_API_KEY`
+	- `RESEND_FROM_EMAIL`
+	- `RESEND_FROM_NAME`
 5. Create a MySQL database service (Render/MySQL provider like Aiven/Railway/PlanetScale).
 6. Run schema import once using your DB client:
 	- `sql/schema.sql`
@@ -282,7 +276,7 @@ Ensure these keys are set in `.env`:
 2. Create MySQL DB + user in cPanel.
 3. Import `sql/schema.sql` from phpMyAdmin.
 4. Create `.env` in project root using `.env.example` values.
-5. Set DB + SMTP values correctly.
+5. Set DB + Resend values correctly.
 6. Open your domain.
 
 ### Required Env Variables
@@ -296,8 +290,8 @@ Minimum for app startup:
 - `BANK_DB_PASS`
 
 Minimum for OTP email:
-- `BANK_SMTP_USER`
-- `BANK_SMTP_PASS`
+- `RESEND_API_KEY`
+- `RESEND_FROM_EMAIL`
 
 ### Post-Deploy Checklist
 

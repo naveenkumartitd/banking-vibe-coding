@@ -60,8 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $loginUpdate->execute();
 
                     notify_user((int) $user['id'], 'security', 'New Login', 'Login successful from IP ' . $ip . ' at ' . date('Y-m-d H:i:s'));
-                    $mailBody = "Hi {$user['full_name']},\n\nA new login was detected on your account.\nIP: {$ip}\nTime: " . date('Y-m-d H:i:s') . "\n\nIf this was not you, reset your password immediately.";
-                    send_app_mail($pendingEmail, APP_NAME . ' Login Alert', $mailBody, (SMTP_FROM_EMAIL !== '' ? SMTP_FROM_EMAIL : SMTP_USERNAME));
+                    $loginAt = date('Y-m-d H:i:s');
+                    $mailBody = login_alert_email_html((string) $user['full_name'], $ip, $loginAt);
+                    sendEmail($pendingEmail, 'Mariamman Indian Bank Login Alert', $mailBody);
 
                     clear_pending_login();
                     session_regenerate_id(true);

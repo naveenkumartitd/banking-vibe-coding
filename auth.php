@@ -6,6 +6,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 }
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/mailer.php';
 
 function redirect(string $path): void
 {
@@ -183,33 +184,19 @@ function has_pending_login(): bool
 
 function send_login_otp(int $userId, string $email): array
 {
-    $autoloadPath = __DIR__ . '/vendor/autoload.php';
-    if (!file_exists($autoloadPath)) {
-        return ['ok' => false, 'message' => 'Mailer dependency missing. Run composer install.'];
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'message' => 'A valid email is required to send OTP.'];
     }
-
-    if (SMTP_USERNAME === '' || SMTP_PASSWORD === '') {
-        return ['ok' => false, 'message' => 'SMTP is not configured. Set BANK_SMTP_USER and BANK_SMTP_PASS.'];
-    }
-
-    require_once $autoloadPath;
 
     $conn = db();
     $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     $otpHash = password_hash($otp, PASSWORD_DEFAULT);
     $expiresAt = (new DateTimeImmutable('+' . OTP_EXPIRY_MINUTES . ' minutes'))->format('Y-m-d H:i:s');
 
-    $subject = APP_NAME . ' Login OTP';
-    $body = "Your One-Time Password (OTP) is: {$otp}\n\n"
-        . 'It expires in ' . OTP_EXPIRY_MINUTES . " minutes.\n"
-        . 'If you did not request this login, please ignore this message.';
+    $subject = 'Mariamman Indian Bank Login OTP';
+    $bodyHtml = otp_verification_email_html($otp, OTP_EXPIRY_MINUTES);
 
-    $fromEmail = SMTP_FROM_EMAIL !== '' ? SMTP_FROM_EMAIL : SMTP_USERNAME;
-    if (!filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
-        return ['ok' => false, 'message' => 'SMTP sender email is invalid. Check BANK_SMTP_FROM_EMAIL or BANK_SMTP_USER.'];
-    }
-
-    $mailSend = send_app_mail($email, $subject, $body, $fromEmail);
+    $mailSend = sendEmail($email, $subject, $bodyHtml);
     if (!($mailSend['ok'] ?? false)) {
         return $mailSend;
     }
@@ -227,66 +214,20 @@ function send_login_otp(int $userId, string $email): array
 
 function send_account_username_email(string $email, string $fullName, string $username): array
 {
-    if ($email === '') {
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'message' => 'Email is required to send account username.'];
     }
 
-    $fromEmail = SMTP_FROM_EMAIL !== '' ? SMTP_FROM_EMAIL : SMTP_USERNAME;
-    if (!filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
-        return ['ok' => false, 'message' => 'SMTP sender email is invalid.'];
-    }
+    $subject = 'Mariamman Indian Bank Account Username';
+    $bodyHtml = registration_username_email_html($fullName, $username);
 
-    $subject = APP_NAME . ' Account Username';
-    $body = "Dear {$fullName},\n\n"
-        . "Your account has been created successfully.\n"
-        . "Your username is: {$username}\n\n"
-        . "You can login using either your email or this username.\n"
-        . "Please keep it safe.\n\n"
-        . "Regards,\n" . APP_NAME;
-
-    return send_app_mail($email, $subject, $body, $fromEmail);
+    return sendEmail($email, $subject, $bodyHtml);
 }
 
-function send_app_mail(string $to, string $subject, string $body, string $fromEmail): array
+function send_app_mail(string $to, string $subject, string $body, string $fromEmail = ''): array
 {
-    $autoloadPath = __DIR__ . '/vendor/autoload.php';
-    if (!file_exists($autoloadPath)) {
-        return ['ok' => false, 'message' => 'Mailer dependency missing. Run composer install.'];
-    }
-
-    if (SMTP_USERNAME === '' || SMTP_PASSWORD === '') {
-        return ['ok' => false, 'message' => 'SMTP is not configured. Set BANK_SMTP_USER and BANK_SMTP_PASS.'];
-    }
-
-    require_once $autoloadPath;
-
-    try {
-        $mailer = new PHPMailer\PHPMailer\PHPMailer(true);
-        $mailer->isSMTP();
-        $mailer->Host = SMTP_HOST;
-        $mailer->Port = SMTP_PORT;
-        $mailer->SMTPAuth = true;
-        $mailer->Username = SMTP_USERNAME;
-        $mailer->Password = SMTP_PASSWORD;
-
-        if (SMTP_SECURE === 'ssl') {
-            $mailer->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
-        } else {
-            $mailer->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-        }
-
-        $mailer->CharSet = 'UTF-8';
-        $mailer->setFrom($fromEmail, SMTP_FROM_NAME);
-        $mailer->addAddress($to);
-        $mailer->Subject = $subject;
-        $mailer->Body = $body;
-        $mailer->send();
-
-        return ['ok' => true, 'message' => 'Mail sent successfully.'];
-    } catch (Throwable $e) {
-        error_log('SMTP send failed: ' . $e->getMessage());
-        return ['ok' => false, 'message' => 'SMTP authentication or delivery failed. Verify SMTP settings and app password.'];
-    }
+    $bodyHtml = nl2br(htmlspecialchars($body, ENT_QUOTES, 'UTF-8'));
+    return sendEmail($to, $subject, email_template_layout($subject, 'Mariamman Indian Bank notification', '<p style="font-size:14px;line-height:1.6;margin:0;">' . $bodyHtml . '</p>'));
 }
 
 function notify_user(int $userId, string $type, string $title, string $message): void
@@ -314,7 +255,7 @@ function transfer_funds(int $senderId, string $receiverAccount, float $amount, ?
     try {
         $conn->begin_transaction();
 
-        $senderStmt = $conn->prepare('SELECT id, balance, account_number, full_name FROM users WHERE id = ? FOR UPDATE');
+        $senderStmt = $conn->prepare('SELECT id, balance, account_number, full_name, email FROM users WHERE id = ? FOR UPDATE');
         $senderStmt->bind_param('i', $senderId);
         $senderStmt->execute();
         $sender = $senderStmt->get_result()->fetch_assoc();
@@ -324,7 +265,7 @@ function transfer_funds(int $senderId, string $receiverAccount, float $amount, ?
             return ['ok' => false, 'message' => 'Sender account not found.'];
         }
 
-        $receiverStmt = $conn->prepare('SELECT id, account_number, full_name FROM users WHERE account_number = ? FOR UPDATE');
+        $receiverStmt = $conn->prepare('SELECT id, account_number, full_name, email FROM users WHERE account_number = ? FOR UPDATE');
         $receiverStmt->bind_param('s', $receiverAccount);
         $receiverStmt->execute();
         $receiver = $receiverStmt->get_result()->fetch_assoc();
@@ -357,10 +298,37 @@ function transfer_funds(int $senderId, string $receiverAccount, float $amount, ?
         $insert->bind_param('iids', $sender['id'], $receiver['id'], $amount, $txNote);
         $insert->execute();
 
+        $transferAt = date('Y-m-d H:i:s');
+
         $conn->commit();
 
         notify_user((int) $sender['id'], 'transfer', 'Transfer Sent', 'Rs ' . number_format($amount, 2) . ' sent to ' . $receiver['account_number']);
         notify_user((int) $receiver['id'], 'transfer', 'Amount Received', 'Rs ' . number_format($amount, 2) . ' received from ' . $sender['account_number']);
+
+        $noteText = $txNote ?? 'None';
+        if (filter_var((string) $sender['email'], FILTER_VALIDATE_EMAIL)) {
+            $senderHtml = transaction_alert_email_html(
+                (string) $sender['full_name'],
+                'sent',
+                $amount,
+                (string) $receiver['account_number'],
+                $transferAt,
+                $noteText
+            );
+            sendEmail((string) $sender['email'], 'Mariamman Indian Bank Transaction Alert - Debit', $senderHtml);
+        }
+
+        if (filter_var((string) $receiver['email'], FILTER_VALIDATE_EMAIL)) {
+            $receiverHtml = transaction_alert_email_html(
+                (string) $receiver['full_name'],
+                'received',
+                $amount,
+                (string) $sender['account_number'],
+                $transferAt,
+                $noteText
+            );
+            sendEmail((string) $receiver['email'], 'Mariamman Indian Bank Transaction Alert - Credit', $receiverHtml);
+        }
 
         return ['ok' => true, 'message' => 'Transfer successful. Amount sent to ' . $receiver['account_number'] . '.'];
     } catch (Throwable $e) {
