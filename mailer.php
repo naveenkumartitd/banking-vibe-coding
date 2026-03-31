@@ -13,25 +13,12 @@ function get_email_last_error(): string
 
 function sendEmail(string $to, string $subject, string $html): bool
 {
-    $autoloadPath = __DIR__ . '/vendor/autoload.php';
-    if (!is_file($autoloadPath)) {
-        set_email_last_error('Mailer dependency missing. Run composer install.');
-        error_log('Mail send failed: vendor/autoload.php not found.');
-        return false;
-    }
-
-    require_once $autoloadPath;
-
     $to = trim($to);
     $subject = trim($subject);
     $html = trim($html);
 
-    $host = getenv('BANK_SMTP_HOST') ?: (defined('SMTP_HOST') ? SMTP_HOST : 'smtp-relay.brevo.com');
-    $port = (int) (getenv('BANK_SMTP_PORT') ?: (defined('SMTP_PORT') ? SMTP_PORT : 587));
-    $user = getenv('BANK_SMTP_USER') ?: (defined('SMTP_USERNAME') ? SMTP_USERNAME : '');
-    $pass = getenv('BANK_SMTP_PASS') ?: (defined('SMTP_PASSWORD') ? SMTP_PASSWORD : '');
     $fromEmail = getenv('BANK_SMTP_FROM_EMAIL') ?: (defined('SMTP_FROM_EMAIL') ? SMTP_FROM_EMAIL : '');
-    $fromName = getenv('BANK_SMTP_FROM_NAME') ?: (defined('SMTP_FROM_NAME') ? SMTP_FROM_NAME : 'Mariamman Indian Bank');
+    $fromName = getenv('BANK_SMTP_FROM_NAME') ?: (defined('SMTP_FROM_NAME') ? SMTP_FROM_NAME : 'Nova Bank');
 
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
         set_email_last_error('Invalid recipient email address.');
@@ -48,8 +35,9 @@ function sendEmail(string $to, string $subject, string $html): bool
         return false;
     }
 
-    if ($host === '' || $port <= 0 || $user === '' || $pass === '' || $fromEmail === '') {
-        set_email_last_error('SMTP is not configured. Set BANK_SMTP_HOST, BANK_SMTP_PORT, BANK_SMTP_USER, BANK_SMTP_PASS, BANK_SMTP_FROM_EMAIL.');
+    $apiKey = getenv('BREVO_API_KEY') ?: (defined('BREVO_API_KEY') ? BREVO_API_KEY : '');
+    if ($apiKey === '') {
+        set_email_last_error('Brevo API is not configured. Set BREVO_API_KEY in environment variables.');
         return false;
     }
 
@@ -58,32 +46,59 @@ function sendEmail(string $to, string $subject, string $html): bool
         return false;
     }
 
-    try {
-        $mailer = new PHPMailer\PHPMailer\PHPMailer(true);
-        $mailer->isSMTP();
-        $mailer->Host = getenv('BANK_SMTP_HOST') ?: $host;
-        $mailer->SMTPAuth = true;
-        $mailer->Username = getenv('BANK_SMTP_USER') ?: $user;
-        $mailer->Password = getenv('BANK_SMTP_PASS') ?: $pass;
-        $mailer->SMTPDebug = 2;
-        $mailer->SMTPSecure = 'tls';
-        $mailer->Port = (int) (getenv('BANK_SMTP_PORT') ?: 587);
-        $mailer->CharSet = 'UTF-8';
-        $mailer->setFrom($fromEmail, $fromName);
-        $mailer->addAddress($to);
-        $mailer->Subject = $subject;
-        $mailer->isHTML(true);
-        $mailer->Body = $html;
-        $mailer->AltBody = trim(strip_tags(str_replace(['<br>', '<br/>', '<br />'], "\n", $html)));
 
-        $mailer->send();
-        set_email_last_error('');
-        return true;
-    } catch (Throwable $e) {
-        error_log('SMTP send failed: ' . $e->getMessage());
-        set_email_last_error('Unable to deliver email at the moment.');
+    if (!function_exists('curl_init')) {
+        set_email_last_error('cURL extension is required to send email via Brevo API.');
         return false;
     }
+
+    $payload = [
+        'sender' => [
+            'email' => $fromEmail,
+            'name' => $fromName,
+        ],
+        'to' => [
+            ['email' => $to],
+        ],
+        'subject' => $subject,
+        'htmlContent' => $html,
+    ];
+
+    $ch = curl_init();
+    if ($ch === false) {
+        set_email_last_error('Unable to initialize email request client.');
+        return false;
+    }
+
+    curl_setopt($ch, CURLOPT_URL, 'https://api.brevo.com/v3/smtp/email');
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, [
+        'api-key: ' . $apiKey,
+        'Content-Type: application/json',
+    ]);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload, JSON_UNESCAPED_SLASHES));
+
+    $response = curl_exec($ch);
+    $curlError = curl_error($ch);
+    $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($response === false) {
+        error_log('Brevo API request failed: ' . $curlError);
+        set_email_last_error('Unable to reach email service provider.');
+        return false;
+    }
+
+    if ($statusCode < 200 || $statusCode >= 300) {
+        error_log('Brevo API error (' . $statusCode . '): ' . $response);
+        set_email_last_error('Brevo API rejected the email request.');
+        return false;
+    }
+
+    set_email_last_error('');
+    return true;
 }
 
 function email_template_layout(string $title, string $intro, string $contentHtml): string

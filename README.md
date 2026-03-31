@@ -121,6 +121,7 @@ cp .env.example .env
 
 Update `.env` with SMTP values:
 
+- `BREVO_API_KEY`
 - `BANK_SMTP_HOST`
 - `BANK_SMTP_PORT`
 - `BANK_SMTP_USER`
@@ -131,6 +132,7 @@ Update `.env` with SMTP values:
 Example:
 
 ```env
+BREVO_API_KEY=your_brevo_api_key
 BANK_SMTP_HOST=smtp-relay.brevo.com
 BANK_SMTP_PORT=587
 BANK_SMTP_USER=your_brevo_smtp_login
@@ -271,6 +273,7 @@ Ensure these keys are set in `.env`:
 	- `BANK_DB_PASS`
 	- `BANK_ADMIN_USER`
 	- `BANK_ADMIN_PASS`
+	- `BREVO_API_KEY`
 	- `BANK_SMTP_HOST`
 	- `BANK_SMTP_PORT`
 	- `BANK_SMTP_USER`

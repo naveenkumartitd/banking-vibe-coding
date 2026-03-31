@@ -40,6 +40,9 @@ define('ADMIN_PASSWORD', getenv('BANK_ADMIN_PASS') ?: 'admin123');
 define('OTP_EXPIRY_MINUTES', 10);
 define('OTP_MAX_ATTEMPTS', 5);
 
+// Brevo API configuration (used by mailer.php).
+define('BREVO_API_KEY', getenv('BREVO_API_KEY') ?: '');
+
 // SMTP configuration for PHPMailer (Brevo SMTP relay).
 define('SMTP_HOST', getenv('BANK_SMTP_HOST') ?: 'smtp-relay.brevo.com');
 define('SMTP_PORT', (int) (getenv('BANK_SMTP_PORT') ?: 587));
