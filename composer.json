@@ -1,0 +1,8 @@
+{
+  "name": "novabank/banking-app",
+  "description": "Banking app with OTP login via PHPMailer SMTP",
+  "type": "project",
+  "require": {
+    "phpmailer/phpmailer": "^6.9"
+  }
+}
