@@ -7,21 +7,28 @@ function db(): mysqli
 {
     static $conn = null;
 
-    if (!class_exists('mysqli')) {
-        throw new RuntimeException(
-            'MySQL extension is not enabled in PHP. Install php8.3-mysql (or your PHP version mysql package) and restart the PHP server.'
-        );
-    }
-
     if ($conn instanceof mysqli) {
         return $conn;
+    }
+
+    if (!class_exists('mysqli')) {
+        throw new RuntimeException(
+            'MySQL extension is not enabled in PHP.'
+        );
     }
 
     if (function_exists('mysqli_report')) {
         mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
     }
 
-    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+    // 🔥 Use ENV or fallback to constants
+    $host = getenv('BANK_DB_HOST') ?: DB_HOST;
+    $user = getenv('BANK_DB_USER') ?: DB_USER;
+    $pass = getenv('BANK_DB_PASS') ?: DB_PASS;
+    $name = getenv('BANK_DB_NAME') ?: DB_NAME;
+    $port = getenv('BANK_DB_PORT') ?: 3306;
+
+    $conn = new mysqli($host, $user, $pass, $name, (int)$port);
     $conn->set_charset('utf8mb4');
 
     return $conn;
